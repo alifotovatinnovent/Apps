@@ -1,0 +1,1232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Millionaire Mind — Ali's Wealth Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #ffffff; --bg2: #f5f5f7; --bg3: #e8e8ed; --card: #ffffff; --card-border: #e5e5ea;
+  --text: #1d1d1f; --text2: #6e6e73; --text3: #aeaeb2; --accent: #d4a012; --accent2: #b8860b;
+  --accent-bg: #fef9e7; --success: #34c759; --danger: #ff3b30; --info: #007aff;
+  --shadow: 0 1px 3px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.04);
+  --shadow-lg: 0 10px 25px rgba(0,0,0,.06), 0 4px 10px rgba(0,0,0,.04);
+  --radius: 16px; --radius-sm: 10px; --radius-xs: 8px;
+}
+[data-theme="dark"] {
+  --bg: #000000; --bg2: #1c1c1e; --bg3: #2c2c2e; --card: #1c1c1e; --card-border: #38383a;
+  --text: #f5f5f7; --text2: #98989d; --text3: #636366; --accent: #ffd60a; --accent2: #e6c200;
+  --accent-bg: #332d00; --success: #30d158; --danger: #ff453a; --info: #0a84ff;
+  --shadow: 0 1px 3px rgba(0,0,0,.3); --shadow-lg: 0 10px 25px rgba(0,0,0,.4);
+}
+html { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; background: var(--bg); color: var(--text); transition: background .3s, color .3s; }
+body { min-height: 100vh; -webkit-font-smoothing: antialiased; }
+input, textarea, select, button { font-family: inherit; }
+::selection { background: var(--accent); color: #000; }
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--text3); border-radius: 3px; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+.fade-in { animation: fadeIn .4s ease-out; }
+@keyframes blink { 0%, 20% { opacity: 1; } 50% { opacity: 0; } 80%, 100% { opacity: 1; } }
+.typing-dots::after { content: '...'; animation: blink 1.4s infinite; }
+.slide-up { animation: slideUp .5s ease-out; }
+.saving-indicator { position:fixed; bottom:20px; right:20px; background:var(--success); color:#fff; padding:8px 16px; border-radius:8px; font-size:12px; font-weight:600; opacity:0; transition:opacity .3s; z-index:999; }
+.saving-indicator.show { opacity:1; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="save-indicator" class="saving-indicator">Saved to database</div>
+<script type="text/babel">
+const { useState, useEffect, useRef, useCallback } = React;
+
+// ─── API HELPER ──────────────────────────────────────────────────────────────
+const api = {
+  get: async (path) => { const r = await fetch(path); return r.json(); },
+  post: async (path, data) => { const r = await fetch(path, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data) }); return r.json(); },
+  del: async (path) => { const r = await fetch(path, { method:'DELETE' }); return r.json(); },
+};
+
+function flashSaved() {
+  const el = document.getElementById('save-indicator');
+  if (el) { el.classList.add('show'); setTimeout(() => el.classList.remove('show'), 1500); }
+}
+
+// ─── ICONS ───────────────────────────────────────────────────────────────────
+const Icon = ({ d, size = 20, color = "currentColor", strokeWidth = 1.75 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
+);
+const icons = {
+  sun:"M12 1v2m0 18v2M4.22 4.22l1.42 1.42m12.72 12.72l1.42 1.42M1 12h2m18 0h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42M12 6a6 6 0 100 12 6 6 0 000-12z",
+  moon:"M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z",
+  home:"M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z M9 22V12h6v10",
+  book:"M4 19.5A2.5 2.5 0 016.5 17H20 M4 19.5A2.5 2.5 0 004 17V5a2 2 0 012-2h14v14H6.5",
+  calendar:"M19 4H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V6a2 2 0 00-2-2z M16 2v4 M8 2v4 M3 10h18",
+  check:"M20 6L9 17l-5-5",
+  edit:"M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7 M18.5 2.5a2.12 2.12 0 013 3L12 15l-4 1 1-4 9.5-9.5z",
+  bulb:"M9 18h6 M10 22h4 M12 2a7 7 0 00-4 12.7V17h8v-2.3A7 7 0 0012 2z",
+  dollar:"M12 1v22 M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6",
+  target:"M12 12m-1 0a1 1 0 102 0 1 1 0 10-2 0 M12 12m-5 0a5 5 0 1010 0 5 5 0 10-10 0 M12 12m-9 0a9 9 0 1018 0 9 9 0 10-18 0",
+  flame:"M8.5 14.5A4 4 0 0012 18a4 4 0 003.5-3.5c0-2-1-3-2-4.5S12 7 12 5c0 0-3.5 3-3.5 9.5z",
+  plus:"M12 5v14 M5 12h14", chevDown:"M6 9l6 6 6-6", chevRight:"M9 18l6-6-6-6", chevLeft:"M15 18l-6-6 6-6",
+  x:"M18 6L6 18 M6 6l12 12", zap:"M13 2L3 14h9l-1 8 10-12h-9l1-8z", trend:"M23 6l-9.5 9.5-5-5L1 18",
+  users:"M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2 M9 11a4 4 0 100-8 4 4 0 000 8z M23 21v-2a4 4 0 00-3-3.87 M16 3.13a4 4 0 010 7.75",
+  download:"M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4 M7 10l5 5 5-5 M12 15V3",
+  upload:"M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4 M17 8l-5-5-5 5 M12 3v12",
+  trash:"M3 6h18 M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2",
+  menu:"M3 12h18 M3 6h18 M3 18h18", db:"M12 3C7.58 3 4 4.79 4 7s3.58 4 8 4 8-1.79 8-4-3.58-4-8-4z M4 7v5c0 2.21 3.58 4 8 4s8-1.79 8-4V7 M4 12v5c0 2.21 3.58 4 8 4s8-1.79 8-4v-5",
+  mic:"M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z M19 10v2a7 7 0 01-14 0v-2 M12 19v4 M8 23h8",
+  chat:"M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z",
+  send:"M22 2L11 13 M22 2l-7 20-4-9-9-4 20-7z",
+  key:"M21 2l-2 2m-7.61 7.61a5.5 5.5 0 11-7.78 7.78 5.5 5.5 0 017.78-7.78zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4",
+  settings:"M12 15a3 3 0 100-6 3 3 0 000 6z M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z",
+  list:"M8 6h13 M8 12h13 M8 18h13 M3 6h.01 M3 12h.01 M3 18h.01",
+  play:"M5 3l14 9-14 9V3z",
+};
+const I = ({ name, size, color }) => <Icon d={icons[name]} size={size} color={color} />;
+
+// ─── DATA ────────────────────────────────────────────────────────────────────
+const PRINCIPLES = [
+  { id:1, title:"Take Full Responsibility", emoji:"\u{1F3AF}", color:"#E74C3C",
+    core:"Your financial results are a direct reflection of your choices, not your circumstances.",
+    deep:"Most people operate from a victim mindset when it comes to money. Every excuse \u2014 the economy, your background, your industry \u2014 is a story that keeps you powerless. The moment you accept that YOUR choices created your current financial situation, you reclaim the power to change it. This isn't about guilt. It's about power.",
+    signs:["Blaming external factors for income level","Saying 'I can't because...'","Waiting for conditions to improve","Complaining about the economy or industry"],
+    actions:["Write down 3 areas where you're blaming something external","For each, rewrite as 'I chose this because...'","Identify one action you can take THIS WEEK to change each"],
+    declaration:"I create the exact level of my financial success." },
+  { id:2, title:"Play to Win", emoji:"\u{1F3C6}", color:"#E67E22",
+    core:"Rich people play the money game to win. Poor people play not to lose.",
+    deep:"Playing not to lose means your primary financial strategy is protection. The problem? You'll never achieve extraordinary success. Playing to win means actively pursuing wealth \u2014 seeking opportunities, taking calculated risks, aiming for abundance.",
+    signs:["Choosing 'safe' options over growth","Saving but never investing","Avoiding negotiations","Setting goals based on 'enough'"],
+    actions:["Identify one area where you're playing defense","Set one goal that scares you \u2014 10x your comfort zone","Take one offensive action today"],
+    declaration:"I play the money game to win. My goal is wealth, not comfort." },
+  { id:3, title:"Be Committed to Wealth", emoji:"\u{1F525}", color:"#F39C12",
+    core:"There's a difference between wanting to be rich and being committed to being rich.",
+    deep:"'I want to be rich' allows for 'maybe' and 'someday.' Commitment means you will do whatever it takes \u2014 legally, morally, ethically. You burn the backup plan.",
+    signs:["Using 'I'll try' or 'hopefully'","Having a comfortable backup plan","Not investing time daily in wealth building","Treating wealth as optional"],
+    actions:["Write your wealth commitment statement","Identify your backup plan and release it","Block 1 hour daily for wealth-building"],
+    declaration:"I am committed to being wealthy. I do whatever it takes." },
+  { id:4, title:"Think Big", emoji:"\u{1F680}", color:"#2ECC71",
+    core:"The size of your thinking determines the size of your results.",
+    deep:"When you think about earning $5K/month, your brain finds $5K strategies. When you think $50K/month, it finds completely different strategies involving scale and leverage.",
+    signs:["Setting 'realistic' income goals","Thinking in hourly rates","Avoiding 'too ambitious' ideas","Comparing to average"],
+    actions:["Write your current goal, then 10x it","Study someone making 10x your income","Identify 3 ways to add leverage to your work"],
+    declaration:"I think big. I choose to help massive numbers of people." },
+  { id:5, title:"Focus on Opportunities", emoji:"\u{1F441}\uFE0F", color:"#1ABC9C",
+    core:"Rich people see opportunities. Poor people see obstacles.",
+    deep:"Your brain is a filtering machine. If you're wired to see problems, you'll miss the opportunities hiding inside them. Train yourself to see opportunities in every downturn.",
+    signs:["First reaction to change is 'what could go wrong'","More time on risks than possibilities","Avoiding new ventures","Missing trends"],
+    actions:["For every problem today, write 3 opportunities within it","Follow 3 people who turned problems into businesses","Start an opportunity journal"],
+    declaration:"I focus on opportunities, not obstacles." },
+  { id:6, title:"Admire Success", emoji:"\u2B50", color:"#9B59B6",
+    core:"Resenting rich people is one of the surest ways to stay poor.",
+    deep:"If you subconsciously believe wealthy people are greedy or dishonest, your brain will never let you become one. Every time you see success, get curious instead of jealous.",
+    signs:["Judging rich people as 'lucky'","Uncomfortable around wealth","'Must be nice' comments","Believing wealth requires dishonesty"],
+    actions:["Catch yourself judging someone's success","Replace judgment with 'What can I learn?'","Read one biography of a self-made millionaire"],
+    declaration:"I admire and learn from successful people." },
+  { id:7, title:"Associate with Successful People", emoji:"\u{1F91D}", color:"#3498DB",
+    core:"Your network is your net worth. You become the average of your five closest people.",
+    deep:"Energy is contagious. If your circle complains about money and avoids risk, that's the frequency you're tuning into daily. Deliberately add people who are where you want to be.",
+    signs:["Closest 5 earn similar or less","Nobody challenges your financial thinking","Conversations focus on problems","You're the 'successful one'"],
+    actions:["List your 5 closest contacts and their income","Join a community earning 3-10x your income","Reach out to one person you admire"],
+    declaration:"I surround myself with successful, growth-oriented people." },
+  { id:8, title:"Promote Your Value", emoji:"\u{1F4E2}", color:"#E74C3C",
+    core:"If you're great at what you do and nobody knows, you're not great at business.",
+    deep:"Most talented people are underpaid because they don't promote their work. Selling is serving. If your service genuinely helps people, it's your obligation to tell them.",
+    signs:["Uncomfortable talking about pricing","Waiting for clients to find you","Undercharging","Avoiding self-promotion"],
+    actions:["Raise your price by 20% this week","Tell 5 people what you do and how it helps","Create one piece of content showcasing expertise"],
+    declaration:"I promote my value with confidence. Selling is serving." },
+  { id:9, title:"Be Bigger Than Your Problems", emoji:"\u26F0\uFE0F", color:"#E67E22",
+    core:"The size of the problem is never the issue. The size of YOU is.",
+    deep:"A $5,000 problem is catastrophic to a $3,000 mindset and invisible to a $500,000 mindset. The goal isn't to eliminate problems \u2014 it's to become the person for whom current problems are trivially solvable.",
+    signs:["Overwhelmed by financial problems","Procrastinating on money issues","'I can't handle this'","Letting problems spiral"],
+    actions:["Write your biggest financial problem","Ask: 'What kind of person handles this easily?'","Take one action toward solving it TODAY"],
+    declaration:"I am bigger than any problem I face." },
+  { id:10, title:"Be an Excellent Receiver", emoji:"\u{1F381}", color:"#2ECC71",
+    core:"Accept money, compliments, help, and opportunities with grace.",
+    deep:"Many people are terrible at receiving. Poor receiving is a scarcity program: 'I don't deserve this.' Wealth requires the ability to RECEIVE wealth.",
+    signs:["Deflecting compliments","Offering unsolicited discounts","Feeling guilty about charging well","Turning down help"],
+    actions:["Accept every compliment with 'Thank you'","No discounts for 30 days","Say yes to one opportunity you'd normally decline"],
+    declaration:"I am an excellent receiver. I am open to abundance." },
+  { id:11, title:"Focus on Value-Based Results", emoji:"\u{1F4C8}", color:"#1ABC9C",
+    core:"Get paid for results and value, not hours worked.",
+    deep:"Trading time for money has a hard ceiling. Wealthy people get paid based on VALUE created, not time spent. Shift from 'how many hours?' to 'how much value?'",
+    signs:["Charging by the hour","Measuring productivity by time","Guilt about earning 'too much too fast'","Not tracking results delivered"],
+    actions:["Calculate the value of your last 3 projects to clients","Price next project on value, not hours","Track results, not hours"],
+    declaration:"I get paid based on my results. I deliver massive value." },
+  { id:12, title:"Think Both", emoji:"\u2696\uFE0F", color:"#9B59B6",
+    core:"Rich people think 'and.' Poor people think 'or.'",
+    deep:"The poverty mindset forces false choices. Wealthy people refuse to choose. They find ways to have BOTH. It requires more creativity, but creates extraordinary lives.",
+    signs:["'I can't have both'","Either/or decisions about money","Believing wealth requires sacrifice","Settling because 'that's realistic'"],
+    actions:["Identify one either/or belief about money","Brainstorm 3 ways to have BOTH","Talk to someone who has both"],
+    declaration:"I always find a way to have both." },
+  { id:13, title:"Focus on Net Worth", emoji:"\u{1F4CA}", color:"#3498DB",
+    core:"Income means nothing if you don't keep it. Net worth is the true measure.",
+    deep:"High income and high net worth are completely different. The wealth game is about how much you KEEP and GROW. Every decision: does this increase my net worth?",
+    signs:["Not knowing your net worth","Measuring success by income","Lifestyle inflation matching income","No asset tracking"],
+    actions:["Calculate your net worth right now","Set up monthly tracking","Set a 12-month net worth target"],
+    declaration:"I focus on building net worth. My income serves my wealth." },
+  { id:14, title:"Manage Money Well", emoji:"\u{1F4B0}", color:"#E74C3C",
+    core:"You must prove you can handle money before more shows up.",
+    deep:"If you're sloppy with $3K/month, you'll be sloppy with $30K/month. Money management is direction, not restriction. Every dollar should have a job.",
+    signs:["Not knowing where money goes","No budget system","Spending everything earned","Avoiding bank statements"],
+    actions:["Set up 6 money allocation accounts today","Track every dollar for 30 days","Automate transfers on payday"],
+    declaration:"I manage my money well. Every dollar has a purpose." },
+  { id:15, title:"Make Money Work for You", emoji:"\u2699\uFE0F", color:"#E67E22",
+    core:"Build passive income, investments, and assets that generate without your time.",
+    deep:"As long as you're the only engine generating income, you're one illness away from zero. Build systems that produce income whether you show up or not.",
+    signs:["100% of income requires your time","No investments","Never thinking about passive income","Only saving, never investing"],
+    actions:["Identify 3 passive income streams for your skills","Invest even a small amount this month","Research one asset class"],
+    declaration:"My money works hard for me. I build income-generating assets." },
+  { id:16, title:"Act Despite Fear", emoji:"\u26A1", color:"#F39C12",
+    core:"Fear doesn't go away. Successful people feel it and act anyway.",
+    deep:"Waiting for fear to disappear means waiting forever. Fear is a mile marker \u2014 it tells you you're at the edge of growth. Your comfort zone is the most dangerous place.",
+    signs:["Waiting until you 'feel ready'","Overthinking before acting","Avoiding money conversations","Staying because it's familiar"],
+    actions:["Identify the ONE thing you're most afraid to do financially","Do it today or schedule it this week","Start a 'fears conquered' list"],
+    declaration:"I act despite fear. My comfort zone is my danger zone." },
+  { id:17, title:"Learn and Grow Continuously", emoji:"\u{1F393}", color:"#2ECC71",
+    core:"Your income can only grow to the extent that YOU grow.",
+    deep:"Every dollar spent on genuine education has the highest ROI of any investment. The gap between where you are and where you want to be is a knowledge and identity gap.",
+    signs:["Not reading or learning regularly","Education as expense, not investment","Relying on existing knowledge","No mentor or coach"],
+    actions:["Commit to 1 book per month minimum","Invest in one course or coaching this quarter","Schedule weekly learning blocks"],
+    declaration:"My growth is my wealth. I never stop learning." }
+];
+
+const ROADMAP = [
+  { month:1, theme:"Foundation & Awareness", focus:[1,14,13], milestone:"Know your net worth, set up money management, identify top 3 limiting beliefs",
+    weeks:["Calculate net worth & set up tracking","Set up 6 money allocation accounts","Identify all limiting money beliefs","Create your wealth commitment statement"] },
+  { month:2, theme:"Mindset Rewiring", focus:[2,3,16], milestone:"Shift from defense to offense, commit fully, take 3 fear-based actions",
+    weeks:["Audit where you're playing not to lose","Write and recite daily declarations","Take one scary financial action","Review and journal on shifts noticed"] },
+  { month:3, theme:"Value & Promotion", focus:[8,11,4], milestone:"Raise prices, start value-based pricing, set a 10x goal",
+    weeks:["Audit pricing against value delivered","Raise one price by 20%+","Create promotional content or outreach","Set your 10x income target"] },
+  { month:4, theme:"Network & Growth", focus:[7,6,17], milestone:"Join one high-level community, connect with 5 successful people",
+    weeks:["Map your current network's income levels","Join a mastermind or high-level group","Reach out to 2 people you admire","Start a book or course on wealth building"] },
+  { month:5, theme:"Opportunity Hunting", focus:[5,9,12], milestone:"Identify 3 new income opportunities, solve a scary problem",
+    weeks:["Start an opportunity journal","Tackle your biggest financial problem","Brainstorm 'both/and' solutions","Evaluate and pick your best opportunity"] },
+  { month:6, theme:"Mid-Year Reset", focus:[1,13,14], milestone:"Full financial review, adjust systems, recommit",
+    weeks:["Full financial review","Adjust allocations and budgets","Review all goals","Write updated commitment statement"] },
+  { month:7, theme:"Scale & Leverage", focus:[4,11,15], milestone:"Start one passive income project, more value pricing",
+    weeks:["Research passive income models","Start building first scalable asset","Convert another client to value pricing","Revisit and expand your 10x goal"] },
+  { month:8, theme:"Receiving & Confidence", focus:[10,8,2], milestone:"Zero discounts for 30 days, promote daily",
+    weeks:["Practice receiving \u2014 no deflecting","Promote your work publicly every day","Pitch a high-value client or project","Where are you still playing small?"] },
+  { month:9, theme:"Investing & Assets", focus:[15,13,14], milestone:"Make your next investment, grow net worth",
+    weeks:["Research investment options","Make an investment this week","Optimize money allocation system","Calculate net worth growth since month 1"] },
+  { month:10, theme:"Fear Demolition", focus:[16,9,3], milestone:"Take your 3 biggest fear-based actions",
+    weeks:["List your top 5 financial fears","Act on fear #1 and #2","Act on fear #3 plus an avoided problem","Journal on growth \u2014 who are you becoming?"] },
+  { month:11, theme:"Mastery & Teaching", focus:[17,6,7], milestone:"Teach someone what you've learned, deepen network",
+    weeks:["Share your journey with someone","Attend an event or deepen a mentorship","Create learning plan for next 12 months","Has your circle upgraded?"] },
+  { month:12, theme:"Legacy & Acceleration", focus:[1,2,3,4], milestone:"Full year review, next 12-month target, lock in identity",
+    weeks:["Complete year review","Celebrate wins, extract lessons","Set next year's goals \u2014 bigger, bolder","Write your millionaire identity statement"] }
+];
+
+const HABITS = [
+  { id:"declare", label:"Morning declarations", short:"Declarations" },
+  { id:"journal", label:"Wealth journal entry", short:"Journal" },
+  { id:"learn", label:"Read / learn 30 min", short:"Learning" },
+  { id:"action", label:"One wealth-building action", short:"Action" },
+  { id:"track", label:"Track income & expenses", short:"Track $" },
+  { id:"connect", label:"Connect with someone successful", short:"Network" },
+  { id:"opp", label:"Log an opportunity spotted", short:"Opportunity" },
+  { id:"gratitude", label:"Gratitude for money received", short:"Gratitude" },
+];
+
+// ─── APP ─────────────────────────────────────────────────────────────────────
+function App() {
+  const [loading, setLoading] = useState(true);
+  const [theme, setTheme] = useState('dark');
+  const [tab, setTab] = useState('dashboard');
+  const [month, setMonth] = useState(1);
+  const [selPrinciple, setSelPrinciple] = useState(null);
+  const [expandedMonth, setExpandedMonth] = useState(1);
+  const [mobileMenu, setMobileMenu] = useState(false);
+
+  const [habits, setHabits] = useState({});
+  const [journal, setJournal] = useState([]);
+  const [notes, setNotes] = useState({});
+  const [findings, setFindings] = useState([]);
+  const [netWorth, setNetWorth] = useState([]);
+
+  const [journalText, setJournalText] = useState('');
+  const [journalType, setJournalType] = useState('daily');
+  const [journalPrinciple, setJournalPrinciple] = useState('');
+  const [noteText, setNoteText] = useState('');
+  const [findingText, setFindingText] = useState('');
+  const [findingCat, setFindingCat] = useState('insight');
+  const [nwForm, setNwForm] = useState(false);
+  const [nwA, setNwA] = useState('');
+  const [nwL, setNwL] = useState('');
+
+  // ── Coach / Chat state ──
+  const [chatMessages, setChatMessages] = useState([]);
+  const [chatInput, setChatInput] = useState('');
+  const [chatLoading, setChatLoading] = useState(false);
+  const [hasApiKey, setHasApiKey] = useState(false);
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [showApiKeyForm, setShowApiKeyForm] = useState(false);
+  const chatEndRef = React.useRef(null);
+
+  const today = new Date().toISOString().slice(0, 10);
+
+  // ── Load all data from DB on mount ──
+  useEffect(() => {
+    (async () => {
+      try {
+        const [settings, habitsData, journalData, notesData, findingsData, nwData] = await Promise.all([
+          api.get('/api/settings'), api.get('/api/habits'), api.get('/api/journal'),
+          api.get('/api/notes'), api.get('/api/findings'), api.get('/api/networth'),
+        ]);
+        if (settings.theme) { setTheme(settings.theme); document.documentElement.setAttribute('data-theme', settings.theme); }
+        if (settings.month) setMonth(parseInt(settings.month));
+        setHabits(habitsData);
+        setJournal(journalData);
+        setNotes(notesData);
+        setFindings(findingsData);
+        setNetWorth(nwData);
+        // Load chat data
+        const [chatMsgs, keyStatus] = await Promise.all([
+          api.get('/api/chat/messages'), api.get('/api/apikey'),
+        ]);
+        setChatMessages(chatMsgs);
+        setHasApiKey(keyStatus.has_key);
+      } catch (e) { console.error('Failed to load data:', e); }
+      setLoading(false);
+    })();
+  }, []);
+
+  useEffect(() => { document.documentElement.setAttribute('data-theme', theme); }, [theme]);
+
+  // ── Chat / Coach functions ──
+  const loadChatHistory = async () => {
+    try {
+      const msgs = await api.get('/api/chat/messages');
+      setChatMessages(msgs);
+    } catch (e) { console.error('Failed to load chat:', e); }
+  };
+
+  const checkApiKey = async () => {
+    try {
+      const res = await api.get('/api/apikey');
+      setHasApiKey(res.has_key);
+    } catch (e) { console.error('Failed to check API key:', e); }
+  };
+
+  const saveApiKey = async () => {
+    if (!apiKeyInput.trim()) return;
+    try {
+      await api.post('/api/apikey', { key: apiKeyInput.trim() });
+      setHasApiKey(true);
+      setApiKeyInput('');
+      setShowApiKeyForm(false);
+    } catch (e) { alert('Failed to save API key'); }
+  };
+
+  const sendMessage = async () => {
+    const text = chatInput.trim();
+    if (!text || chatLoading) return;
+    setChatInput('');
+    setChatLoading(true);
+    const userMsg = { role: 'user', content: text, id: Date.now() };
+    setChatMessages(prev => [...prev, userMsg]);
+    try {
+      const res = await api.post('/api/chat/send', { message: text });
+      if (res.error) {
+        const errMsg = res.error === 'no_api_key' ? 'No API key configured. Click "Set Key" above to add one.'
+          : res.error === 'invalid_api_key' ? 'Your API key is invalid. Update it at console.anthropic.com.'
+          : res.details || 'Something went wrong. Try again.';
+        setChatMessages(prev => [...prev, { role: 'assistant', content: errMsg, id: Date.now() + 1 }]);
+      } else {
+        setChatMessages(prev => [...prev, { role: 'assistant', content: res.message, id: Date.now() + 1 }]);
+      }
+    } catch (e) {
+      setChatMessages(prev => [...prev, { role: 'assistant', content: 'Failed to get response. Check your API key and try again.', id: Date.now() + 1 }]);
+    }
+    setChatLoading(false);
+  };
+
+  const clearChat = async () => {
+    if (!confirm('Clear all chat history?')) return;
+    try {
+      await api.post('/api/chat/clear', {});
+      setChatMessages([]);
+    } catch (e) { console.error('Failed to clear chat:', e); }
+  };
+
+  useEffect(() => {
+    if (chatEndRef.current) chatEndRef.current.scrollIntoView({ behavior: 'smooth' });
+  }, [chatMessages]);
+
+  const toggleTheme = async () => {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    await api.post('/api/settings', { theme: next });
+  };
+
+  const changeMonth = async (m) => {
+    setMonth(m);
+    await api.post('/api/settings', { month: String(m) });
+  };
+
+  const toggleHabit = async (id) => {
+    const done = habits[today]?.[id];
+    setHabits(p => {
+      const day = { ...(p[today] || {}) };
+      if (done) delete day[id]; else day[id] = true;
+      return { ...p, [today]: day };
+    });
+    await api.post('/api/habits', { date: today, habit_id: id, completed: !done });
+    flashSaved();
+  };
+
+  const doneToday = HABITS.filter(h => habits[today]?.[h.id]).length;
+  const streak = (() => {
+    let s = 0, d = new Date();
+    while (true) {
+      const k = d.toISOString().slice(0, 10);
+      const c = HABITS.filter(h => (habits[k] || {})[h.id]).length;
+      if (c >= 5) { s++; d.setDate(d.getDate() - 1); } else break;
+    }
+    return s;
+  })();
+
+  const addJournal = async () => {
+    if (!journalText.trim()) return;
+    const entry = { date: today, text: journalText, type: journalType, principle: journalPrinciple || null };
+    const res = await api.post('/api/journal', entry);
+    setJournal(p => [{ ...entry, id: res.id }, ...p]);
+    setJournalText('');
+    flashSaved();
+  };
+
+  const deleteJournal = async (id) => {
+    await api.del(`/api/journal/${id}`);
+    setJournal(p => p.filter(e => e.id !== id));
+    flashSaved();
+  };
+
+  const addNote = async (pid) => {
+    if (!noteText.trim()) return;
+    const res = await api.post('/api/notes', { principle_id: pid, date: today, text: noteText });
+    setNotes(p => ({ ...p, [pid]: [...(p[pid] || []), { id: res.id, date: today, text: noteText }] }));
+    setNoteText('');
+    flashSaved();
+  };
+
+  const addFinding = async () => {
+    if (!findingText.trim()) return;
+    const res = await api.post('/api/findings', { date: today, text: findingText, category: findingCat });
+    setFindings(p => [{ id: res.id, date: today, text: findingText, category: findingCat }, ...p]);
+    setFindingText('');
+    flashSaved();
+  };
+
+  const deleteFinding = async (id) => {
+    await api.del(`/api/findings/${id}`);
+    setFindings(p => p.filter(e => e.id !== id));
+    flashSaved();
+  };
+
+  const addNW = async () => {
+    const a = parseFloat(nwA) || 0, l = parseFloat(nwL) || 0;
+    const res = await api.post('/api/networth', { date: today, assets: a, liabilities: l });
+    setNetWorth(p => [...p, { id: res.id, date: today, assets: a, liabilities: l, net_worth: a - l }]);
+    setNwA(''); setNwL(''); setNwForm(false);
+    flashSaved();
+  };
+
+  const deleteNW = async (id) => {
+    await api.del(`/api/networth/${id}`);
+    setNetWorth(p => p.filter(e => e.id !== id));
+    flashSaved();
+  };
+
+  const exportData = async () => {
+    const data = await api.get('/api/export');
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = `millionaire-mind-backup-${today}.json`; a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const importData = async (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async (ev) => {
+      try {
+        const d = JSON.parse(ev.target.result);
+        await api.post('/api/import', d);
+        window.location.reload();
+      } catch { alert('Invalid file format'); }
+    };
+    reader.readAsText(file);
+  };
+
+  const rm = ROADMAP[month - 1];
+
+  // Styles
+  const s = {
+    card: { background:'var(--card)', border:'1px solid var(--card-border)', borderRadius:'var(--radius)', padding:'24px', boxShadow:'var(--shadow)', transition:'all .2s' },
+    cardSm: { background:'var(--card)', border:'1px solid var(--card-border)', borderRadius:'var(--radius-sm)', padding:'16px', boxShadow:'var(--shadow)', transition:'all .2s' },
+    input: { width:'100%', background:'var(--bg2)', border:'1px solid var(--card-border)', borderRadius:'var(--radius-xs)', padding:'12px 16px', fontSize:'14px', color:'var(--text)', outline:'none', transition:'border .2s' },
+    textarea: { width:'100%', background:'var(--bg2)', border:'1px solid var(--card-border)', borderRadius:'var(--radius-sm)', padding:'16px', fontSize:'14px', color:'var(--text)', outline:'none', resize:'vertical', minHeight:'120px', lineHeight:'1.6', fontFamily:'inherit' },
+    select: { background:'var(--bg2)', border:'1px solid var(--card-border)', borderRadius:'var(--radius-xs)', padding:'8px 12px', fontSize:'13px', color:'var(--text)', outline:'none' },
+    btnPrimary: { background:'var(--accent)', color:'#000', border:'none', borderRadius:'var(--radius-xs)', padding:'10px 20px', fontSize:'14px', fontWeight:600, cursor:'pointer', transition:'all .2s' },
+    btnGhost: { background:'transparent', color:'var(--text2)', border:'1px solid var(--card-border)', borderRadius:'var(--radius-xs)', padding:'8px 16px', fontSize:'13px', cursor:'pointer', transition:'all .2s' },
+    label: { fontSize:'11px', fontWeight:700, letterSpacing:'0.05em', textTransform:'uppercase', color:'var(--text3)', marginBottom:'8px', display:'block' },
+    badge: (c) => ({ display:'inline-flex', alignItems:'center', padding:'3px 10px', borderRadius:'20px', fontSize:'11px', fontWeight:600, background:c+'18', color:c }),
+  };
+
+  const tabs = [
+    { id:'dashboard', label:'Dashboard', icon:'home' },
+    { id:'principles', label:'Principles', icon:'book' },
+    { id:'roadmap', label:'Roadmap', icon:'calendar' },
+    { id:'habits', label:'Habits', icon:'check' },
+    { id:'journal', label:'Journal', icon:'edit' },
+    { id:'findings', label:'Findings', icon:'bulb' },
+    { id:'networth', label:'Net Worth', icon:'dollar' },
+    { id:'coach', label:'Coach', icon:'chat' },
+    { id:'declarations', label:'Declarations', icon:'mic' },
+    { id:'doctrine', label:'Doctrine', icon:'list' },
+    { id:'actions', label:'Actions', icon:'play' },
+  ];
+
+  if (loading) return (
+    <div style={{ display:'flex', alignItems:'center', justifyContent:'center', height:'100vh', background:'var(--bg)' }}>
+      <div style={{ textAlign:'center' }}>
+        <div style={{ fontSize:40, marginBottom:12 }}>Loading...</div>
+        <p style={{ color:'var(--text2)', fontSize:14 }}>Connecting to database</p>
+      </div>
+    </div>
+  );
+
+  // ─── The JSX below is identical to the standalone version but with DB-backed handlers ───
+  // (Keeping the same beautiful UI, just with API calls instead of localStorage)
+
+  return (
+    <div style={{ minHeight:'100vh', background:'var(--bg)', transition:'background .3s' }}>
+      {/* Header */}
+      <header style={{ background:'var(--card)', borderBottom:'1px solid var(--card-border)', position:'sticky', top:0, zIndex:50 }}>
+        <div style={{ maxWidth:1100, margin:'0 auto', padding:'0 20px' }}>
+          <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', height:64 }}>
+            <div style={{ display:'flex', alignItems:'center', gap:12 }}>
+              <button onClick={() => setMobileMenu(!mobileMenu)} style={{ background:'none', border:'none', color:'var(--text)', cursor:'pointer', display:'none', padding:4 }} className="mobile-menu-btn">
+                <I name="menu" size={22} />
+              </button>
+              <span style={{ fontSize:20, fontWeight:800, letterSpacing:'-0.02em' }}>Millionaire Mind</span>
+              <span style={{ fontSize:10, color:'var(--success)', fontWeight:600, background:'var(--success)'+'18', padding:'3px 8px', borderRadius:6, display:'flex', alignItems:'center', gap:4 }}>
+                <I name="db" size={10} color="var(--success)" /> DB Connected
+              </span>
+            </div>
+            <div style={{ display:'flex', alignItems:'center', gap:16 }}>
+              {streak > 0 && (
+                <div style={{ display:'flex', alignItems:'center', gap:6, color:'var(--accent)', fontSize:13, fontWeight:600 }}>
+                  <I name="flame" size={16} color="var(--accent)" /> {streak}d
+                </div>
+              )}
+              <span style={{ fontSize:12, color:'var(--text3)' }}>M{month}/12</span>
+              <button onClick={toggleTheme}
+                style={{ background:'var(--bg2)', border:'1px solid var(--card-border)', borderRadius:'50%', width:36, height:36, display:'flex', alignItems:'center', justifyContent:'center', cursor:'pointer' }}>
+                <I name={theme==='dark'?'sun':'moon'} size={16} color="var(--text2)" />
+              </button>
+            </div>
+          </div>
+          <nav style={{ display:'flex', gap:2, paddingBottom:1, overflowX:'auto' }} className="desktop-nav">
+            {tabs.map(t => (
+              <button key={t.id} onClick={() => { setTab(t.id); if(t.id==='principles') setSelPrinciple(null); setMobileMenu(false); }}
+                style={{ padding:'10px 16px', fontSize:13, fontWeight:tab===t.id?600:500, color:tab===t.id?'var(--accent)':'var(--text2)',
+                  background:'transparent', border:'none', borderBottom:tab===t.id?'2px solid var(--accent)':'2px solid transparent',
+                  cursor:'pointer', whiteSpace:'nowrap', display:'flex', alignItems:'center', gap:6, transition:'all .15s' }}>
+                <I name={t.icon} size={15} color={tab===t.id?'var(--accent)':'var(--text3)'} /> {t.label}
+              </button>
+            ))}
+          </nav>
+        </div>
+      </header>
+
+      {/* Mobile menu */}
+      {mobileMenu && (
+        <div style={{ position:'fixed', top:64, left:0, right:0, bottom:0, background:'var(--bg)', zIndex:40, padding:20 }} className="fade-in">
+          {tabs.map(t => (
+            <button key={t.id} onClick={() => { setTab(t.id); if(t.id==='principles') setSelPrinciple(null); setMobileMenu(false); }}
+              style={{ display:'flex', alignItems:'center', gap:12, width:'100%', padding:'16px 0', fontSize:16, fontWeight:tab===t.id?600:400,
+                color:tab===t.id?'var(--accent)':'var(--text)', background:'none', border:'none', borderBottom:'1px solid var(--card-border)', cursor:'pointer', textAlign:'left' }}>
+              <I name={t.icon} size={20} color={tab===t.id?'var(--accent)':'var(--text3)'} /> {t.label}
+            </button>
+          ))}
+          <div style={{ marginTop:24, display:'flex', gap:8 }}>
+            <button onClick={exportData} style={{ ...s.btnGhost, flex:1 }}>Export</button>
+            <label style={{ ...s.btnGhost, flex:1, textAlign:'center', cursor:'pointer' }}>
+              Import <input type="file" accept=".json" onChange={importData} style={{ display:'none' }} />
+            </label>
+          </div>
+        </div>
+      )}
+
+      <main style={{ maxWidth:1100, margin:'0 auto', padding:'24px 20px 80px' }}>
+
+        {/* ═══ DASHBOARD ═══ */}
+        {tab==='dashboard' && (
+          <div className="fade-in" style={{ display:'flex', flexDirection:'column', gap:20 }}>
+            <div style={{ ...s.card, background:theme==='dark'?'linear-gradient(135deg,#1a1500 0%,var(--card) 60%)':'linear-gradient(135deg,#fef9e7 0%,var(--card) 60%)', borderColor:'var(--accent)'+'33' }}>
+              <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', flexWrap:'wrap', gap:16 }}>
+                <div>
+                  <p style={{ color:'var(--text3)', fontSize:13, fontWeight:500, marginBottom:4 }}>MONTH {month} FOCUS</p>
+                  <h2 style={{ fontSize:28, fontWeight:800, letterSpacing:'-0.02em', marginBottom:8 }}>{rm.theme}</h2>
+                  <p style={{ color:'var(--text2)', fontSize:14, lineHeight:1.6, maxWidth:500 }}>{rm.milestone}</p>
+                  <div style={{ display:'flex', gap:6, marginTop:12, flexWrap:'wrap' }}>
+                    {rm.focus.map(id => <span key={id} style={s.badge(PRINCIPLES[id-1].color)}>#{id} {PRINCIPLES[id-1].title}</span>)}
+                  </div>
+                </div>
+                <div style={{ textAlign:'right' }}>
+                  <div style={{ fontSize:48, fontWeight:800, color:'var(--accent)', lineHeight:1 }}>{doneToday}<span style={{ fontSize:20, color:'var(--text3)' }}>/{HABITS.length}</span></div>
+                  <p style={{ color:'var(--text3)', fontSize:12, marginTop:4 }}>habits today</p>
+                </div>
+              </div>
+            </div>
+            <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))', gap:12 }}>
+              {[{ l:'Journal',v:journal.length,i:'edit' },{ l:'Findings',v:findings.length,i:'bulb' },{ l:'Notes',v:Object.values(notes).flat().length,i:'book' },{ l:'Net Worth Logs',v:netWorth.length,i:'dollar' }].map((st,i) => (
+                <div key={i} style={s.cardSm}>
+                  <p style={{ fontSize:11, color:'var(--text3)', fontWeight:600, textTransform:'uppercase', letterSpacing:'0.05em' }}>{st.l}</p>
+                  <p style={{ fontSize:28, fontWeight:700, marginTop:4 }}>{st.v}</p>
+                </div>
+              ))}
+            </div>
+            <div style={s.card}>
+              <p style={s.label}>Today's Habits</p>
+              <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(160px,1fr))', gap:8 }}>
+                {HABITS.map(h => { const done=habits[today]?.[h.id]; return (
+                  <button key={h.id} onClick={() => toggleHabit(h.id)}
+                    style={{ display:'flex', alignItems:'center', gap:10, padding:'12px 14px', borderRadius:'var(--radius-xs)',
+                      background:done?'var(--accent)'+'15':'var(--bg2)', border:done?'1px solid var(--accent)44':'1px solid transparent', cursor:'pointer', textAlign:'left' }}>
+                    <div style={{ width:20, height:20, borderRadius:6, border:done?'none':'2px solid var(--text3)',
+                      background:done?'var(--accent)':'transparent', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0 }}>
+                      {done && <I name="check" size={12} color="#000" strokeWidth={3} />}
+                    </div>
+                    <span style={{ fontSize:13, fontWeight:500, color:done?'var(--accent)':'var(--text2)', textDecoration:done?'line-through':'none' }}>{h.short}</span>
+                  </button>
+                );})}
+              </div>
+            </div>
+            <div style={s.card}>
+              <p style={s.label}>Weekly Plan</p>
+              <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))', gap:12 }}>
+                {rm.weeks.map((w,i) => (
+                  <div key={i} style={{ padding:'14px 16px', background:'var(--bg2)', borderRadius:'var(--radius-xs)', borderLeft:'3px solid var(--accent)' }}>
+                    <span style={{ fontSize:11, fontWeight:700, color:'var(--accent)' }}>WEEK {i+1}</span>
+                    <p style={{ fontSize:13, color:'var(--text2)', marginTop:4, lineHeight:1.5 }}>{w}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div style={{ ...s.card, textAlign:'center', borderColor:'var(--accent)33', background:theme==='dark'?'#1a1500':'#fffdf0' }}>
+              <p style={{ fontSize:11, fontWeight:700, color:'var(--accent)', letterSpacing:'0.1em', marginBottom:12 }}>TODAY'S DECLARATION</p>
+              <p style={{ fontSize:22, fontWeight:600, fontStyle:'italic', lineHeight:1.5, maxWidth:600, margin:'0 auto' }}>"{PRINCIPLES[rm.focus[0]-1].declaration}"</p>
+              <p style={{ fontSize:12, color:'var(--text3)', marginTop:12 }}>Principle #{rm.focus[0]}: {PRINCIPLES[rm.focus[0]-1].title}</p>
+            </div>
+            <div style={{ display:'flex', justifyContent:'center', gap:6, flexWrap:'wrap' }}>
+              {Array.from({length:12},(_,i) => (
+                <button key={i} onClick={() => changeMonth(i+1)}
+                  style={{ width:40, height:40, borderRadius:'50%', border:month===i+1?'2px solid var(--accent)':'1px solid var(--card-border)',
+                    background:month===i+1?'var(--accent)':'var(--card)', color:month===i+1?'#000':'var(--text2)', fontSize:13, fontWeight:600, cursor:'pointer' }}>{i+1}</button>
+              ))}
+            </div>
+            <div style={{ display:'flex', justifyContent:'center', gap:8 }}>
+              <button onClick={exportData} style={s.btnGhost}><span style={{display:'flex',alignItems:'center',gap:6}}><I name="download" size={14} /> Export Backup</span></button>
+              <label style={{ ...s.btnGhost, cursor:'pointer' }}><span style={{display:'flex',alignItems:'center',gap:6}}><I name="upload" size={14} /> Import Backup</span>
+                <input type="file" accept=".json" onChange={importData} style={{ display:'none' }} /></label>
+            </div>
+          </div>
+        )}
+
+        {/* ═══ PRINCIPLES ═══ */}
+        {tab==='principles' && !selPrinciple && (
+          <div className="fade-in">
+            <h2 style={{ fontSize:24, fontWeight:800, marginBottom:4 }}>The 17 Wealth Principles</h2>
+            <p style={{ color:'var(--text2)', fontSize:14, marginBottom:24 }}>Your doctrine. Click to dive deep and take notes.</p>
+            <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(320px,1fr))', gap:12 }}>
+              {PRINCIPLES.map(p => { const nc=(notes[p.id]||[]).length; return (
+                <button key={p.id} onClick={() => setSelPrinciple(p.id)}
+                  style={{ ...s.cardSm, cursor:'pointer', textAlign:'left', display:'flex', gap:14, alignItems:'flex-start' }}>
+                  <span style={{ fontSize:28 }}>{p.emoji}</span>
+                  <div style={{ flex:1, minWidth:0 }}>
+                    <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:4 }}>
+                      <span style={{ fontSize:11, fontWeight:700, color:p.color }}>#{p.id}</span>
+                      <span style={{ fontSize:15, fontWeight:600 }}>{p.title}</span>
+                      {nc>0 && <span style={s.badge(p.color)}>{nc}</span>}
+                    </div>
+                    <p style={{ fontSize:13, color:'var(--text2)', lineHeight:1.5, overflow:'hidden', textOverflow:'ellipsis', display:'-webkit-box', WebkitLineClamp:2, WebkitBoxOrient:'vertical' }}>{p.core}</p>
+                  </div>
+                </button>
+              );})}
+            </div>
+          </div>
+        )}
+
+        {/* ═══ PRINCIPLE DETAIL ═══ */}
+        {tab==='principles' && selPrinciple && (() => {
+          const p = PRINCIPLES[selPrinciple-1]; const pNotes = notes[p.id] || [];
+          return (
+            <div className="slide-up" style={{ maxWidth:700, margin:'0 auto' }}>
+              <button onClick={() => setSelPrinciple(null)} style={{ ...s.btnGhost, marginBottom:20 }}><I name="chevLeft" size={14} /> All Principles</button>
+              <div style={{ display:'flex', alignItems:'center', gap:16, marginBottom:32 }}>
+                <span style={{ fontSize:48 }}>{p.emoji}</span>
+                <div><p style={{ fontSize:12, fontWeight:700, color:p.color }}>PRINCIPLE #{p.id}</p><h2 style={{ fontSize:28, fontWeight:800 }}>{p.title}</h2></div>
+              </div>
+              <div style={{ ...s.card, borderLeft:`3px solid ${p.color}`, marginBottom:16 }}><p style={s.label}>Core Idea</p><p style={{ fontSize:18, fontWeight:500, lineHeight:1.6 }}>{p.core}</p></div>
+              <div style={{ ...s.card, marginBottom:16 }}><p style={s.label}>Deep Dive</p><p style={{ fontSize:14, lineHeight:1.8, color:'var(--text2)' }}>{p.deep}</p></div>
+              <div style={{ ...s.card, marginBottom:16 }}><p style={s.label}>Warning Signs</p>
+                {p.signs.map((sg,i) => (<div key={i} style={{ display:'flex', gap:10, padding:'8px 0', borderBottom:i<p.signs.length-1?'1px solid var(--card-border)':'none' }}><span style={{ color:'var(--danger)', fontWeight:700 }}>!</span><span style={{ fontSize:14, color:'var(--text2)' }}>{sg}</span></div>))}
+              </div>
+              <div style={{ ...s.card, marginBottom:16, borderColor:'var(--accent)33' }}><p style={{ ...s.label, color:'var(--accent)' }}>Action Steps</p>
+                {p.actions.map((a,i) => (<div key={i} style={{ display:'flex', gap:10, padding:'10px 0', borderBottom:i<p.actions.length-1?'1px solid var(--card-border)':'none' }}><span style={{ color:'var(--accent)', fontWeight:700, width:20, textAlign:'center' }}>{i+1}</span><span style={{ fontSize:14 }}>{a}</span></div>))}
+              </div>
+              <div style={{ ...s.card, textAlign:'center', marginBottom:16, background:theme==='dark'?'#1a1500':'#fffdf0', borderColor:'var(--accent)33' }}><p style={{ ...s.label, color:'var(--accent)' }}>Declaration</p><p style={{ fontSize:20, fontWeight:600, fontStyle:'italic', lineHeight:1.5 }}>"{p.declaration}"</p></div>
+              <div style={{ ...s.card, marginBottom:16 }}><p style={s.label}>Your Notes ({pNotes.length})</p>
+                <div style={{ display:'flex', gap:8, marginBottom:16 }}>
+                  <input value={noteText} onChange={e => setNoteText(e.target.value)} onKeyDown={e => e.key==='Enter'&&addNote(p.id)} placeholder="Add insight or note..." style={s.input} />
+                  <button onClick={() => addNote(p.id)} style={s.btnPrimary}>Add</button>
+                </div>
+                {pNotes.length===0 && <p style={{ color:'var(--text3)', fontSize:13, fontStyle:'italic' }}>No notes yet.</p>}
+                {pNotes.map(n => (<div key={n.id} style={{ padding:'12px 0', borderBottom:'1px solid var(--card-border)' }}><p style={{ fontSize:14, lineHeight:1.5 }}>{n.text}</p><p style={{ fontSize:11, color:'var(--text3)', marginTop:4 }}>{n.date}</p></div>))}
+              </div>
+              <div style={{ display:'flex', justifyContent:'space-between' }}>
+                <button onClick={() => setSelPrinciple(Math.max(1,selPrinciple-1))} style={s.btnGhost} disabled={selPrinciple===1}><I name="chevLeft" size={14} /> Prev</button>
+                <button onClick={() => setSelPrinciple(Math.min(17,selPrinciple+1))} style={s.btnGhost} disabled={selPrinciple===17}>Next <I name="chevRight" size={14} /></button>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* ═══ ROADMAP ═══ */}
+        {tab==='roadmap' && (
+          <div className="fade-in">
+            <h2 style={{ fontSize:24, fontWeight:800, marginBottom:4 }}>12-Month Roadmap</h2>
+            <p style={{ color:'var(--text2)', fontSize:14, marginBottom:24 }}>Each month builds on the last.</p>
+            {ROADMAP.map((m,i) => { const exp=expandedMonth===i+1; const cur=month===i+1; return (
+              <div key={i} style={{ ...s.cardSm, marginBottom:8, borderColor:cur?'var(--accent)44':'var(--card-border)', background:cur?(theme==='dark'?'#1a1500':'#fffdf5'):'var(--card)' }}>
+                <button onClick={() => setExpandedMonth(exp?null:i+1)} style={{ display:'flex', alignItems:'center', justifyContent:'space-between', width:'100%', background:'none', border:'none', cursor:'pointer', color:'var(--text)' }}>
+                  <div style={{ display:'flex', alignItems:'center', gap:14 }}>
+                    <div style={{ width:36, height:36, borderRadius:'50%', background:cur?'var(--accent)':'var(--bg2)', color:cur?'#000':'var(--text2)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:14, fontWeight:700, flexShrink:0 }}>{i+1}</div>
+                    <div style={{ textAlign:'left' }}>
+                      <div style={{ fontSize:15, fontWeight:600, display:'flex', alignItems:'center', gap:8 }}>{m.theme}{cur && <span style={{ fontSize:10, background:'var(--accent)', color:'#000', padding:'2px 8px', borderRadius:10, fontWeight:700 }}>CURRENT</span>}</div>
+                      <div style={{ display:'flex', gap:4, marginTop:4, flexWrap:'wrap' }}>{m.focus.map(id => <span key={id} style={{ fontSize:10, color:PRINCIPLES[id-1].color, fontWeight:600 }}>#{id}</span>)}</div>
+                    </div>
+                  </div>
+                  <I name={exp?'chevDown':'chevRight'} size={18} color="var(--text3)" />
+                </button>
+                {exp && (<div className="fade-in" style={{ marginTop:16, paddingTop:16, borderTop:'1px solid var(--card-border)' }}>
+                  <p style={{ ...s.label, color:'var(--accent)' }}>Milestone</p><p style={{ fontSize:14, marginBottom:16, lineHeight:1.5 }}>{m.milestone}</p>
+                  <p style={s.label}>Weekly Focus</p>
+                  <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(200px,1fr))', gap:8 }}>
+                    {m.weeks.map((w,j) => (<div key={j} style={{ padding:'10px 14px', background:'var(--bg2)', borderRadius:'var(--radius-xs)', borderLeft:'3px solid var(--accent)' }}><span style={{ fontSize:10, fontWeight:700, color:'var(--accent)' }}>WEEK {j+1}</span><p style={{ fontSize:13, color:'var(--text2)', marginTop:4, lineHeight:1.4 }}>{w}</p></div>))}
+                  </div>
+                </div>)}
+              </div>
+            );})}
+          </div>
+        )}
+
+        {/* ═══ HABITS ═══ */}
+        {tab==='habits' && (
+          <div className="fade-in">
+            <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:24, flexWrap:'wrap', gap:12 }}>
+              <div><h2 style={{ fontSize:24, fontWeight:800 }}>Daily Habits</h2><p style={{ color:'var(--text2)', fontSize:14 }}>Complete 5+ to maintain your streak.</p></div>
+              <div style={{ display:'flex', gap:16 }}>
+                <div style={{ textAlign:'center' }}><p style={{ fontSize:11, color:'var(--text3)', fontWeight:600 }}>STREAK</p><p style={{ fontSize:24, fontWeight:800, color:'var(--accent)' }}>{streak}d</p></div>
+                <div style={{ textAlign:'center' }}><p style={{ fontSize:11, color:'var(--text3)', fontWeight:600 }}>TODAY</p><p style={{ fontSize:24, fontWeight:800 }}>{doneToday}/{HABITS.length}</p></div>
+              </div>
+            </div>
+            <div style={{ ...s.card, marginBottom:16 }}>
+              <div style={{ height:8, background:'var(--bg2)', borderRadius:4, overflow:'hidden' }}>
+                <div style={{ height:'100%', width:`${(doneToday/HABITS.length)*100}%`, background:'var(--accent)', borderRadius:4, transition:'width .4s' }} />
+              </div>
+              {doneToday===HABITS.length && <p style={{ textAlign:'center', color:'var(--accent)', fontWeight:600, fontSize:14, marginTop:12 }}>All habits complete. That's the standard.</p>}
+            </div>
+            <div style={{ display:'flex', flexDirection:'column', gap:6, marginBottom:24 }}>
+              {HABITS.map(h => { const done=habits[today]?.[h.id]; return (
+                <button key={h.id} onClick={() => toggleHabit(h.id)}
+                  style={{ ...s.cardSm, display:'flex', alignItems:'center', gap:14, cursor:'pointer',
+                    background:done?(theme==='dark'?'#1a1500':'#fffdf0'):'var(--card)', borderColor:done?'var(--accent)44':'var(--card-border)' }}>
+                  <div style={{ width:24, height:24, borderRadius:8, border:done?'none':'2px solid var(--text3)',
+                    background:done?'var(--accent)':'transparent', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0 }}>
+                    {done && <I name="check" size={14} color="#000" strokeWidth={3} />}
+                  </div>
+                  <span style={{ fontSize:15, fontWeight:500, color:done?'var(--accent)':'var(--text)', textDecoration:done?'line-through':'none' }}>{h.label}</span>
+                </button>
+              );})}
+            </div>
+            <div style={s.card}><p style={s.label}>Last 7 Days</p>
+              <div style={{ display:'grid', gridTemplateColumns:'repeat(7,1fr)', gap:8, textAlign:'center' }}>
+                {Array.from({length:7},(_,i) => { const d=new Date(); d.setDate(d.getDate()-(6-i)); const k=d.toISOString().slice(0,10); const c=HABITS.filter(h=>(habits[k]||{})[h.id]).length; return (
+                  <div key={i} style={{ padding:8 }}><p style={{ fontSize:11, color:'var(--text3)', marginBottom:6 }}>{d.toLocaleDateString('en',{weekday:'short'})}</p>
+                    <div style={{ width:36, height:36, borderRadius:'50%', margin:'0 auto', background:c>=5?'var(--accent)':c>0?'var(--accent)22':'var(--bg2)', color:c>=5?'#000':c>0?'var(--accent)':'var(--text3)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:14, fontWeight:700, border:k===today?'2px solid var(--accent)':'none' }}>{c}</div></div>
+                );})}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ═══ JOURNAL ═══ */}
+        {tab==='journal' && (
+          <div className="fade-in">
+            <h2 style={{ fontSize:24, fontWeight:800, marginBottom:4 }}>Wealth Journal</h2>
+            <p style={{ color:'var(--text2)', fontSize:14, marginBottom:24 }}>{journal.length} entries</p>
+            <div style={{ ...s.card, marginBottom:24 }}>
+              <textarea value={journalText} onChange={e => setJournalText(e.target.value)} placeholder="Reflect on your wealth journey..." style={s.textarea} />
+              <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginTop:12, flexWrap:'wrap', gap:8 }}>
+                <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
+                  <select value={journalType} onChange={e => setJournalType(e.target.value)} style={s.select}>
+                    <option value="daily">Daily Reflection</option><option value="insight">Insight</option><option value="win">Win</option><option value="challenge">Challenge</option><option value="fear">Fear Faced</option>
+                  </select>
+                  <select value={journalPrinciple} onChange={e => setJournalPrinciple(e.target.value)} style={s.select}>
+                    <option value="">No principle</option>{PRINCIPLES.map(p => <option key={p.id} value={p.id}>#{p.id} {p.title}</option>)}
+                  </select>
+                </div>
+                <button onClick={addJournal} style={s.btnPrimary}>Save Entry</button>
+              </div>
+            </div>
+            {journal.length===0 && <p style={{ textAlign:'center', color:'var(--text3)', padding:40 }}>Start writing. Your future self will thank you.</p>}
+            {journal.map(e => { const tc={daily:'var(--text3)',insight:'var(--info)',win:'var(--success)',challenge:'var(--danger)',fear:'var(--accent)'}; return (
+              <div key={e.id} style={{ ...s.card, marginBottom:12 }}>
+                <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:10 }}>
+                  <div style={{ display:'flex', alignItems:'center', gap:8, flexWrap:'wrap' }}>
+                    <span style={{ fontSize:12, color:'var(--text3)' }}>{e.date}</span>
+                    <span style={s.badge(tc[e.type]||'gray')}>{e.type}</span>
+                    {e.principle && <span style={s.badge(PRINCIPLES[parseInt(e.principle)-1]?.color||'#888')}>#{e.principle}</span>}
+                  </div>
+                  <button onClick={() => deleteJournal(e.id)} style={{ background:'none', border:'none', cursor:'pointer', padding:4, opacity:0.4 }}><I name="trash" size={14} color="var(--text3)" /></button>
+                </div>
+                <p style={{ fontSize:14, lineHeight:1.7, whiteSpace:'pre-wrap' }}>{e.text}</p>
+              </div>
+            );})}
+          </div>
+        )}
+
+        {/* ═══ FINDINGS ═══ */}
+        {tab==='findings' && (
+          <div className="fade-in">
+            <h2 style={{ fontSize:24, fontWeight:800, marginBottom:4 }}>Findings & Discoveries</h2>
+            <p style={{ color:'var(--text2)', fontSize:14, marginBottom:24 }}>Resources, strategies, breakthroughs, and tools.</p>
+            <div style={{ ...s.card, marginBottom:24 }}>
+              <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
+                <select value={findingCat} onChange={e => setFindingCat(e.target.value)} style={s.select}>
+                  <option value="insight">Insight</option><option value="resource">Resource</option><option value="strategy">Strategy</option><option value="breakthrough">Breakthrough</option><option value="quote">Quote</option><option value="tool">Tool / System</option>
+                </select>
+                <input value={findingText} onChange={e => setFindingText(e.target.value)} onKeyDown={e => e.key==='Enter'&&addFinding()} placeholder="What did you discover?" style={{ ...s.input, flex:1, minWidth:200 }} />
+                <button onClick={addFinding} style={s.btnPrimary}>Add</button>
+              </div>
+            </div>
+            {findings.length===0 && <p style={{ textAlign:'center', color:'var(--text3)', padding:40 }}>Your knowledge base starts here.</p>}
+            {findings.map(f => { const colors={insight:'#3498db',resource:'#9b59b6',strategy:'#2ecc71',breakthrough:'#f39c12',quote:'#e67e22',tool:'#1abc9c'}; return (
+              <div key={f.id} style={{ ...s.cardSm, marginBottom:8, display:'flex', justifyContent:'space-between', alignItems:'flex-start' }}>
+                <div style={{ display:'flex', gap:12, flex:1 }}>
+                  <div style={{ width:4, borderRadius:2, background:colors[f.category], flexShrink:0 }} />
+                  <div>
+                    <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:4 }}><span style={s.badge(colors[f.category])}>{f.category}</span><span style={{ fontSize:11, color:'var(--text3)' }}>{f.date}</span></div>
+                    <p style={{ fontSize:14, lineHeight:1.5 }}>{f.text}</p>
+                  </div>
+                </div>
+                <button onClick={() => deleteFinding(f.id)} style={{ background:'none', border:'none', cursor:'pointer', padding:4, opacity:0.4, flexShrink:0 }}><I name="trash" size={14} color="var(--text3)" /></button>
+              </div>
+            );})}
+          </div>
+        )}
+
+        {/* ═══ NET WORTH ═══ */}
+        {tab==='networth' && (
+          <div className="fade-in">
+            <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:24, flexWrap:'wrap', gap:12 }}>
+              <div><h2 style={{ fontSize:24, fontWeight:800 }}>Net Worth</h2><p style={{ color:'var(--text2)', fontSize:14 }}>What gets measured gets managed.</p></div>
+              <button onClick={() => setNwForm(!nwForm)} style={s.btnPrimary}><I name="plus" size={14} color="#000" /> Log Entry</button>
+            </div>
+            {nwForm && (
+              <div style={{ ...s.card, marginBottom:20, borderColor:'var(--accent)44' }} className="slide-up">
+                <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:16, marginBottom:16 }}>
+                  <div><label style={s.label}>Total Assets ($)</label><input type="number" value={nwA} onChange={e => setNwA(e.target.value)} placeholder="25000" style={s.input} /></div>
+                  <div><label style={s.label}>Total Liabilities ($)</label><input type="number" value={nwL} onChange={e => setNwL(e.target.value)} placeholder="13000" style={s.input} /></div>
+                </div>
+                <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center' }}>
+                  <p style={{ fontSize:20, fontWeight:700, color:(parseFloat(nwA||0)-parseFloat(nwL||0))>=0?'var(--success)':'var(--danger)' }}>Net: ${(parseFloat(nwA||0)-parseFloat(nwL||0)).toLocaleString()}</p>
+                  <div style={{ display:'flex', gap:8 }}><button onClick={() => setNwForm(false)} style={s.btnGhost}>Cancel</button><button onClick={addNW} style={s.btnPrimary}>Save</button></div>
+                </div>
+              </div>
+            )}
+            {netWorth.length===0 ? (
+              <div style={{ ...s.card, textAlign:'center', padding:60 }}><p style={{ fontSize:48, marginBottom:8 }}>&#128202;</p><p style={{ color:'var(--text2)' }}>No entries yet.</p><p style={{ color:'var(--text3)', fontSize:13 }}>Principle #13: Focus on net worth. Start tracking.</p></div>
+            ) : (<>
+              <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))', gap:12, marginBottom:20 }}>
+                <div style={s.card}><p style={s.label}>Current Net Worth</p><p style={{ fontSize:32, fontWeight:800, color:netWorth[netWorth.length-1].net_worth>=0?'var(--success)':'var(--danger)' }}>${netWorth[netWorth.length-1].net_worth.toLocaleString()}</p></div>
+                <div style={s.card}><p style={s.label}>Assets</p><p style={{ fontSize:32, fontWeight:800 }}>${netWorth[netWorth.length-1].assets.toLocaleString()}</p></div>
+                <div style={s.card}><p style={s.label}>Liabilities</p><p style={{ fontSize:32, fontWeight:800, color:'var(--text2)' }}>${netWorth[netWorth.length-1].liabilities.toLocaleString()}</p></div>
+              </div>
+              {netWorth.length>1 && (
+                <div style={{ ...s.card, marginBottom:20 }}><p style={s.label}>Trend</p>
+                  <div style={{ display:'flex', alignItems:'flex-end', gap:4, height:160, paddingTop:20 }}>
+                    {(() => { const mx=Math.max(...netWorth.map(e=>Math.abs(e.net_worth)),1); return netWorth.map((e,i) => (
+                      <div key={i} style={{ flex:1, display:'flex', flexDirection:'column', alignItems:'center', gap:4 }}>
+                        <span style={{ fontSize:10, color:'var(--text3)' }}>${(e.net_worth/1000).toFixed(0)}k</span>
+                        <div style={{ width:'100%', maxWidth:40, height:`${Math.max(4,(Math.abs(e.net_worth)/mx)*120)}px`, background:e.net_worth>=0?'var(--success)':'var(--danger)', borderRadius:4 }} />
+                        <span style={{ fontSize:9, color:'var(--text3)' }}>{e.date.slice(5)}</span>
+                      </div>
+                    ));})()}
+                  </div>
+                </div>
+              )}
+              <div style={s.card}><p style={s.label}>History</p>
+                {[...netWorth].reverse().map((e,i) => (
+                  <div key={i} style={{ display:'flex', justifyContent:'space-between', alignItems:'center', padding:'12px 0', borderBottom:i<netWorth.length-1?'1px solid var(--card-border)':'none', flexWrap:'wrap', gap:8 }}>
+                    <span style={{ fontSize:13, color:'var(--text2)' }}>{e.date}</span>
+                    <div style={{ display:'flex', alignItems:'center', gap:12 }}>
+                      <span style={{ fontSize:12, color:'var(--text3)' }}>A: ${e.assets.toLocaleString()}</span>
+                      <span style={{ fontSize:12, color:'var(--text3)' }}>L: ${e.liabilities.toLocaleString()}</span>
+                      <span style={{ fontSize:15, fontWeight:700, color:e.net_worth>=0?'var(--success)':'var(--danger)' }}>${e.net_worth.toLocaleString()}</span>
+                      <button onClick={() => deleteNW(e.id)} style={{ background:'none', border:'none', cursor:'pointer', opacity:0.3, padding:2 }}><I name="trash" size={12} color="var(--text3)" /></button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div style={{ ...s.card, textAlign:'center', marginTop:20, background:theme==='dark'?'#1a1500':'#fffdf0', borderColor:'var(--accent)33' }}>
+                <p style={{ fontSize:11, fontWeight:700, color:'var(--accent)', letterSpacing:'0.1em' }}>12-MONTH TARGET</p>
+                <p style={{ fontSize:40, fontWeight:800, color:'var(--accent)', margin:'8px 0' }}>$1,000,000</p>
+                <p style={{ fontSize:13, color:'var(--text3)' }}>Gap: ${(1000000-netWorth[netWorth.length-1].net_worth).toLocaleString()}</p>
+              </div>
+            </>)}
+          </div>
+        )}
+
+        {/* ═══ COACH ═══ */}
+        {tab==='coach' && (
+          <div className="fade-in" style={{ display:'flex', flexDirection:'column', height:'calc(100vh - 120px)', maxHeight:'calc(100vh - 120px)' }}>
+            <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:16 }}>
+              <div>
+                <h2 style={{ fontSize:24, fontWeight:800, marginBottom:4 }}>Wealth Coach</h2>
+                <p style={{ color:'var(--text2)', fontSize:14 }}>Ask anything about the Millionaire Mind principles</p>
+              </div>
+              <div style={{ display:'flex', gap:8 }}>
+                {chatMessages.length > 0 && (
+                  <button onClick={clearChat} style={{ ...s.btn, background:'transparent', border:'1px solid var(--border)', color:'var(--text2)', fontSize:12, padding:'6px 12px' }}>Clear</button>
+                )}
+                <button onClick={() => setShowApiKeyForm(!showApiKeyForm)} style={{ ...s.btn, background:'transparent', border:'1px solid var(--border)', color:'var(--text2)', fontSize:12, padding:'6px 12px' }}>
+                  {icons.key} <span style={{ marginLeft:4 }}>{hasApiKey ? 'Update Key' : 'Set Key'}</span>
+                </button>
+              </div>
+            </div>
+
+            {showApiKeyForm && (
+              <div style={{ ...s.card, marginBottom:16, background: theme==='dark' ? '#1a1a2e' : '#f0f4ff' }}>
+                <p style={{ fontSize:13, fontWeight:600, marginBottom:8 }}>Claude API Key</p>
+                <p style={{ fontSize:12, color:'var(--text3)', marginBottom:12 }}>Enter your Anthropic API key to enable AI coaching. Your key is stored locally on your machine.</p>
+                <div style={{ display:'flex', gap:8 }}>
+                  <input value={apiKeyInput} onChange={e => setApiKeyInput(e.target.value)} placeholder="sk-ant-..." type="password"
+                    style={{ ...s.input, flex:1 }} onKeyDown={e => e.key === 'Enter' && saveApiKey()} />
+                  <button onClick={saveApiKey} style={{ ...s.btn, fontSize:13, padding:'8px 20px' }}>Save</button>
+                </div>
+              </div>
+            )}
+
+            {!hasApiKey && !showApiKeyForm && (
+              <div style={{ ...s.card, textAlign:'center', padding:40, flex:1, display:'flex', flexDirection:'column', justifyContent:'center', alignItems:'center' }}>
+                <div style={{ fontSize:48, marginBottom:16, opacity:0.3 }}>{icons.chat}</div>
+                <p style={{ fontSize:18, fontWeight:700, marginBottom:8 }}>Set Up Your Coach</p>
+                <p style={{ color:'var(--text2)', fontSize:14, marginBottom:20, maxWidth:400 }}>To enable AI-powered coaching, add your Claude API key. Your conversations are private and stored only on your machine.</p>
+                <button onClick={() => setShowApiKeyForm(true)} style={{ ...s.btn, fontSize:14, padding:'10px 24px' }}>Add API Key</button>
+              </div>
+            )}
+
+            {hasApiKey && (
+              <>
+                <div style={{ flex:1, overflowY:'auto', marginBottom:16, padding:'4px 0' }}>
+                  {chatMessages.length === 0 && !chatLoading && (
+                    <div style={{ textAlign:'center', padding:40, color:'var(--text3)' }}>
+                      <p style={{ fontSize:16, fontWeight:600, marginBottom:8, color:'var(--text2)' }}>Your wealth coach is ready</p>
+                      <p style={{ fontSize:13, marginBottom:20 }}>Ask about pricing, mindset blocks, net worth strategies, or request an accountability check-in.</p>
+                      <div style={{ display:'flex', flexWrap:'wrap', gap:8, justifyContent:'center' }}>
+                        {['How do I start tracking net worth?', 'I feel stuck with my income', 'Give me an accountability check-in'].map(q => (
+                          <button key={q} onClick={() => { setChatInput(q); }} style={{ ...s.btn, background:'transparent', border:'1px solid var(--border)', color:'var(--text2)', fontSize:12, padding:'8px 14px', borderRadius:20 }}>{q}</button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {chatMessages.map(msg => (
+                    <div key={msg.id} style={{ marginBottom:16, display:'flex', justifyContent: msg.role === 'user' ? 'flex-end' : 'flex-start' }}>
+                      <div style={{
+                        maxWidth: '80%',
+                        padding: '12px 16px',
+                        borderRadius: msg.role === 'user' ? '18px 18px 4px 18px' : '18px 18px 18px 4px',
+                        background: msg.role === 'user' ? 'var(--accent)' : (theme === 'dark' ? '#2a2a3a' : '#f0f0f5'),
+                        color: msg.role === 'user' ? '#fff' : 'var(--text)',
+                        fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap',
+                      }}>
+                        {msg.content}
+                      </div>
+                    </div>
+                  ))}
+                  {chatLoading && (
+                    <div style={{ display:'flex', justifyContent:'flex-start', marginBottom:16 }}>
+                      <div style={{ padding:'12px 16px', borderRadius:'18px 18px 18px 4px', background: theme==='dark' ? '#2a2a3a' : '#f0f0f5', fontSize:14, color:'var(--text3)' }}>
+                        <span className="typing-dots">Thinking</span>
+                      </div>
+                    </div>
+                  )}
+                  <div ref={chatEndRef} />
+                </div>
+                <div style={{ display:'flex', gap:8, padding:'8px 0', borderTop:'1px solid var(--border)' }}>
+                  <input value={chatInput} onChange={e => setChatInput(e.target.value)} placeholder="Ask your wealth coach..."
+                    style={{ ...s.input, flex:1, borderRadius:24, padding:'12px 20px' }}
+                    onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } }} disabled={chatLoading} />
+                  <button onClick={sendMessage} disabled={chatLoading || !chatInput.trim()}
+                    style={{ ...s.btn, borderRadius:'50%', width:44, height:44, padding:0, display:'flex', alignItems:'center', justifyContent:'center', opacity: chatLoading || !chatInput.trim() ? 0.5 : 1 }}>
+                    {icons.send}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* ═══ DECLARATIONS ═══ */}
+        {tab==='declarations' && (
+          <div className="fade-in">
+            <h2 style={{ fontSize:24, fontWeight:800, marginBottom:4 }}>Declarations</h2>
+            <p style={{ color:'var(--text2)', fontSize:14, marginBottom:8 }}>Identity-reinforcing statements used to support mindset shifts.</p>
+            <p style={{ color:'var(--text3)', fontSize:13, marginBottom:24, fontStyle:'italic' }}>From the Millionaire Mind Full Guide</p>
+            <div style={{ display:'flex', flexDirection:'column', gap:10 }}>
+              {[
+                { n:1, d:"I take full responsibility for my financial life" },
+                { n:2, d:"I play to create meaningful wins" },
+                { n:3, d:"I am fully committed to building wealth" },
+                { n:4, d:"I allow myself to think and act bigger" },
+                { n:5, d:"I focus on opportunities" },
+                { n:6, d:"I respect and learn from success" },
+                { n:7, d:"I surround myself with successful people" },
+                { n:8, d:"I communicate my value confidently" },
+                { n:9, d:"I grow stronger than my problems" },
+                { n:10, d:"I receive money and opportunities with ease" },
+                { n:11, d:"I get paid based on value" },
+                { n:12, d:"I look for win-win solutions" },
+                { n:13, d:"I focus on building net worth" },
+                { n:14, d:"I manage money effectively" },
+                { n:15, d:"I make money work for me" },
+                { n:16, d:"I act despite fear" },
+                { n:17, d:"I continuously learn and grow" },
+              ].map(item => (
+                <div key={item.n} style={{ ...s.card, display:'flex', alignItems:'center', gap:16 }}>
+                  <div style={{ width:40, height:40, borderRadius:'50%', background:'var(--accent)'+'18', color:'var(--accent)',
+                    display:'flex', alignItems:'center', justifyContent:'center', fontSize:14, fontWeight:700, flexShrink:0 }}>
+                    {item.n}
+                  </div>
+                  <div style={{ flex:1 }}>
+                    <p style={{ fontSize:17, fontWeight:600, fontStyle:'italic', lineHeight:1.5 }}>"{item.d}"</p>
+                    <p style={{ fontSize:12, color:'var(--text3)', marginTop:4 }}>Linked to Principle #{item.n}: {PRINCIPLES[item.n-1].title}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ═══ DOCTRINE (17 Wealth Principles - from the book) ═══ */}
+        {tab==='doctrine' && (
+          <div className="fade-in">
+            <h2 style={{ fontSize:24, fontWeight:800, marginBottom:4 }}>The 17 Wealth Principles (Agent Doctrine)</h2>
+            <p style={{ color:'var(--text3)', fontSize:13, marginBottom:24, fontStyle:'italic' }}>From the Millionaire Mind Full Guide — word for word</p>
+            <div style={{ display:'flex', flexDirection:'column', gap:12 }}>
+              {[
+                { n:1, title:"Take full responsibility" },
+                { n:2, title:"Play to win" },
+                { n:3, title:"Be committed to wealth" },
+                { n:4, title:"Think big" },
+                { n:5, title:"Focus on opportunities" },
+                { n:6, title:"Admire success" },
+                { n:7, title:"Associate with successful people" },
+                { n:8, title:"Promote your value" },
+                { n:9, title:"Be bigger than your problems" },
+                { n:10, title:"Be an excellent receiver" },
+                { n:11, title:"Focus on value-based results" },
+                { n:12, title:"Think both" },
+                { n:13, title:"Focus on net worth" },
+                { n:14, title:"Manage money well" },
+                { n:15, title:"Make money work for you" },
+                { n:16, title:"Act despite fear" },
+                { n:17, title:"Learn and grow continuously" },
+              ].map(item => (
+                <div key={item.n} style={{ ...s.card, borderLeft:`3px solid ${PRINCIPLES[item.n-1].color}` }}>
+                  <div style={{ display:'flex', alignItems:'center', gap:12, marginBottom:12 }}>
+                    <span style={{ fontSize:28 }}>{PRINCIPLES[item.n-1].emoji}</span>
+                    <div>
+                      <p style={{ fontSize:12, fontWeight:700, color:PRINCIPLES[item.n-1].color, letterSpacing:'0.05em' }}>WEALTH PRINCIPLE {item.n}</p>
+                      <h3 style={{ fontSize:18, fontWeight:700 }}>{item.title}</h3>
+                    </div>
+                  </div>
+                  <div style={{ display:'flex', flexDirection:'column', gap:10, paddingLeft:4 }}>
+                    <div>
+                      <p style={{ fontSize:11, fontWeight:700, color:'var(--text3)', textTransform:'uppercase', letterSpacing:'0.05em', marginBottom:4 }}>Core idea</p>
+                      <p style={{ fontSize:14, color:'var(--text2)', lineHeight:1.6 }}>Align thinking and behavior with wealth creation.</p>
+                    </div>
+                    <div>
+                      <p style={{ fontSize:11, fontWeight:700, color:'var(--text3)', textTransform:'uppercase', letterSpacing:'0.05em', marginBottom:4 }}>Agent role</p>
+                      <p style={{ fontSize:14, color:'var(--text2)', lineHeight:1.6 }}>Identify when this principle is not being applied and guide correction.</p>
+                    </div>
+                    <div>
+                      <p style={{ fontSize:11, fontWeight:700, color:'var(--text3)', textTransform:'uppercase', letterSpacing:'0.05em', marginBottom:4 }}>Application</p>
+                      <p style={{ fontSize:14, color:'var(--text2)', lineHeight:1.6 }}>Reframe thinking and recommend action aligned with this principle.</p>
+                    </div>
+                  </div>
+                  <button onClick={() => { setTab('principles'); setSelPrinciple(item.n); }}
+                    style={{ marginTop:12, fontSize:12, color:'var(--accent)', background:'none', border:'none', cursor:'pointer', fontWeight:600 }}>
+                    View deep dive & notes →
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ═══ MILLIONAIRE MIND ACTION FRAMEWORK ═══ */}
+        {tab==='actions' && (
+          <div className="fade-in">
+            <h2 style={{ fontSize:24, fontWeight:800, marginBottom:4 }}>Millionaire Mind Action Framework</h2>
+            <p style={{ color:'var(--text3)', fontSize:13, marginBottom:24, fontStyle:'italic' }}>From the Millionaire Mind Full Guide — word for word</p>
+
+            {/* Action Categories */}
+            <div style={{ ...s.card, marginBottom:16 }}>
+              <p style={{ ...s.label, color:'var(--accent)' }}>Action Categories</p>
+              <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))', gap:10 }}>
+                {[
+                  { cat:"Awareness actions", desc:"Identify patterns" },
+                  { cat:"Cognitive reframing actions", desc:"Change interpretation" },
+                  { cat:"Behavioral actions", desc:"Real-world execution" },
+                  { cat:"Identity actions", desc:"Reinforce new self-concept" },
+                ].map((a,i) => (
+                  <div key={i} style={{ padding:'16px', background:'var(--bg2)', borderRadius:'var(--radius-xs)', borderLeft:'3px solid var(--accent)' }}>
+                    <p style={{ fontSize:15, fontWeight:600 }}>{a.cat}</p>
+                    <p style={{ fontSize:13, color:'var(--text2)', marginTop:4 }}>{a.desc}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Agent Reasoning Process */}
+            <div style={{ ...s.card, marginBottom:16 }}>
+              <p style={{ ...s.label, color:'var(--accent)' }}>Agent Reasoning Process</p>
+              <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
+                {[
+                  "Identify surface issue",
+                  "Infer underlying mindset pattern",
+                  "Map to relevant wealth principle",
+                  "Explain clearly",
+                  "Provide reframe",
+                  "Recommend action",
+                  "Add reinforcement if needed",
+                ].map((step,i) => (
+                  <div key={i} style={{ display:'flex', alignItems:'center', gap:14, padding:'12px 16px', background:'var(--bg2)', borderRadius:'var(--radius-xs)' }}>
+                    <div style={{ width:32, height:32, borderRadius:'50%', background:'var(--accent)', color:'#000',
+                      display:'flex', alignItems:'center', justifyContent:'center', fontSize:13, fontWeight:700, flexShrink:0 }}>
+                      {i+1}
+                    </div>
+                    <p style={{ fontSize:14, fontWeight:500 }}>{step}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Response Templates */}
+            <div style={{ ...s.card, marginBottom:16 }}>
+              <p style={{ ...s.label, color:'var(--accent)' }}>Response Templates</p>
+              <div style={{ display:'flex', flexDirection:'column', gap:12 }}>
+                <div style={{ padding:'16px', background:'var(--bg2)', borderRadius:'var(--radius-sm)' }}>
+                  <p style={{ fontSize:12, fontWeight:700, color:'var(--accent)', marginBottom:8 }}>TEMPLATE 1</p>
+                  <p style={{ fontSize:14, lineHeight:1.7, color:'var(--text)', fontStyle:'italic' }}>
+                    "The pattern here is [principle]. The issue is not only external; it is also internal. A more empowering approach is [reframe]. Your next step is [action]."
+                  </p>
+                </div>
+                <div style={{ padding:'16px', background:'var(--bg2)', borderRadius:'var(--radius-sm)' }}>
+                  <p style={{ fontSize:12, fontWeight:700, color:'var(--accent)', marginBottom:8 }}>TEMPLATE 2</p>
+                  <p style={{ fontSize:14, lineHeight:1.7, color:'var(--text)', fontStyle:'italic' }}>
+                    "This looks like a [principle] issue. Reframe it as [new interpretation]. Do this next: [specific action]."
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Journal Prompts */}
+            <div style={{ ...s.card, marginBottom:16 }}>
+              <p style={{ ...s.label, color:'var(--accent)' }}>Journal Prompts</p>
+              <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
+                {[
+                  "What did I learn about money growing up?",
+                  "Where am I playing not to lose?",
+                  "Where am I thinking too small?",
+                  "What opportunities am I ignoring?",
+                  "Where am I under-communicating value?",
+                  "What fear is holding me back right now?",
+                ].map((prompt,i) => (
+                  <div key={i} style={{ display:'flex', alignItems:'center', gap:12, padding:'14px 16px', background:'var(--bg2)', borderRadius:'var(--radius-xs)' }}>
+                    <I name="edit" size={16} color="var(--accent)" />
+                    <p style={{ fontSize:14, fontWeight:500 }}>{prompt}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Fundamental Assumptions */}
+            <div style={{ ...s.card, marginBottom:16 }}>
+              <p style={{ ...s.label, color:'var(--accent)' }}>Fundamental Assumptions</p>
+              <div style={{ display:'flex', flexDirection:'column', gap:6 }}>
+                {[
+                  "Mindset drives financial behavior",
+                  "Responsibility creates power",
+                  "Wealth must be allowed, not just earned",
+                  "Thinking patterns affect opportunity recognition",
+                  "Growth requires identity expansion",
+                  "Skills alone are not enough",
+                ].map((a,i) => (
+                  <div key={i} style={{ display:'flex', gap:10, padding:'10px 0', borderBottom:i<5?'1px solid var(--card-border)':'none' }}>
+                    <span style={{ color:'var(--accent)', fontWeight:700, fontSize:14, marginTop:1 }}>\u2713</span>
+                    <span style={{ fontSize:14, lineHeight:1.5 }}>{a}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Final Operating Summary */}
+            <div style={{ ...s.card, textAlign:'center', borderColor:'var(--accent)33', background:theme==='dark'?'#1a1500':'#fffdf0' }}>
+              <p style={{ ...s.label, color:'var(--accent)' }}>Final Operating Summary</p>
+              <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))', gap:12, marginTop:8 }}>
+                {[
+                  "Responsibility creates power",
+                  "Wealth requires identity alignment",
+                  "Value must be communicated",
+                  "Growth requires discomfort",
+                  "Money must be managed and multiplied",
+                  "Learning never stops",
+                ].map((s2,i) => (
+                  <div key={i} style={{ padding:'14px', background:'var(--bg2)', borderRadius:'var(--radius-xs)' }}>
+                    <p style={{ fontSize:14, fontWeight:600 }}>{s2}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+      </main>
+      <style>{`
+        @media (max-width: 768px) { .mobile-menu-btn { display: flex !important; } .desktop-nav { display: none !important; } }
+        @media (min-width: 769px) { .mobile-menu-btn { display: none !important; } .desktop-nav { display: flex !important; } }
+        button:hover { opacity: 0.85; }
+        input:focus, textarea:focus, select:focus { border-color: var(--accent) !important; }
+      `}</style>
+    </div>
+  );
+}
+ReactDOM.render(<App />, document.getElementById('root'));
+</script>
+</body>
+</html>
